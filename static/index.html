@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Customer Request Priority Queue</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #080c14;
+      --surface:   #0d1424;
+      --card:      #111827;
+      --border:    #1e2d45;
+      --border-lt: #263548;
+      --text:      #e2e8f0;
+      --text-muted:#64748b;
+      --text-dim:  #94a3b8;
+      --indigo:    #6366f1;
+      --indigo-lt: #818cf8;
+      --green:     #22c55e;
+      --amber:     #f59e0b;
+      --red:       #ef4444;
+      --gold:      #eab308;
+      --radius:    14px;
+      --radius-sm: 8px;
+      --shadow:    0 4px 24px rgba(0,0,0,.5);
+      --shadow-lg: 0 12px 48px rgba(0,0,0,.7);
+    }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-lt); border-radius: 99px; }
+
+    /* ── Header ── */
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(8,12,20,.85);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 32px;
+      height: 64px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .header-logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; box-shadow: 0 0 16px rgba(99,102,241,.4);
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 1rem; font-weight: 700; color: #f1f5f9; letter-spacing: -.2px; }
+    header h1 span { color: var(--indigo-lt); }
+    .header-sub { font-size: .72rem; color: var(--text-muted); margin-top: 1px; }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .header-pill {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 12px; border-radius: 99px;
+      background: var(--card); border: 1px solid var(--border);
+      font-size: .72rem; color: var(--text-muted);
+    }
+    .pulse { width: 7px; height: 7px; border-radius: 99px; background: var(--green); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(34,197,94,.4)} 50%{opacity:.7;box-shadow:0 0 0 5px rgba(34,197,94,0)} }
+
+    /* ── Layout ── */
+    .layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      padding: 24px 32px;
+      max-width: 1440px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .card-title {
+      font-size: .7rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .card-title-icon {
+      width: 24px; height: 24px; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .8rem;
+    }
+    .icon-blue   { background: rgba(99,102,241,.15); }
+    .icon-green  { background: rgba(34,197,94,.15); }
+    .icon-amber  { background: rgba(245,158,11,.15); }
+    .icon-red    { background: rgba(239,68,68,.15); }
+    .icon-purple { background: rgba(168,85,247,.15); }
+
+    .side-section { margin-bottom: 16px; }
+
+    /* ── Capacity ── */
+    .capacity-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .cap-item {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 12px;
+      position: relative; overflow: hidden;
+    }
+    .cap-item::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,.02), transparent);
+      pointer-events: none;
+    }
+    .cap-label { font-size: .68rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+    .cap-value { font-size: 1.5rem; font-weight: 800; letter-spacing: -.5px; }
+    .cap-value.ok   { color: var(--green); }
+    .cap-value.warn { color: var(--amber); }
+    .cap-value.bad  { color: var(--red); }
+    .bar-wrap { background: rgba(255,255,255,.06); border-radius: 99px; height: 4px; overflow: hidden; margin-top: 8px; }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width .5s cubic-bezier(.4,0,.2,1); }
+    .bar-green  { background: linear-gradient(90deg, #16a34a, #22c55e); }
+    .bar-red    { background: linear-gradient(90deg, #dc2626, #ef4444); }
+    .bar-blue   { background: linear-gradient(90deg, #4f46e5, #6366f1); }
+
+    .cap-divider { height: 1px; background: var(--border); margin: 12px 0; }
+    .ctrl-label { font-size: .7rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+    .ctrl-row { display: flex; gap: 8px; align-items: center; }
+    .ctrl-row input[type=number] { width: 64px; text-align: center; }
+
+    /* ── Form ── */
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: .72rem; font-weight: 600; color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .4px; }
+    input, select, textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: .85rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px rgba(99,102,241,.15);
+    }
+    input::placeholder, textarea::placeholder { color: #334155; }
+    textarea { resize: vertical; min-height: 68px; }
+    select option { background: #1e293b; }
+    .checkbox-row {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 10px 12px;
+      cursor: pointer; transition: border-color .2s;
+    }
+    .checkbox-row:hover { border-color: var(--border-lt); }
+    .checkbox-row input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--indigo); flex-shrink: 0; }
+    .checkbox-row span { font-size: .83rem; color: var(--text); }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 10px 18px; border-radius: var(--radius-sm);
+      font-size: .83rem; font-weight: 600; font-family: inherit;
+      border: none; cursor: pointer;
+      transition: transform .12s, box-shadow .2s, opacity .15s;
+      width: 100%; letter-spacing: .2px;
+    }
+    .btn:hover  { opacity: .9; transform: translateY(-1px); }
+    .btn:active { transform: scale(.97) translateY(0); }
+    .btn-primary {
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      color: #fff; box-shadow: 0 4px 14px rgba(99,102,241,.35);
+    }
+    .btn-success {
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      color: #fff; box-shadow: 0 4px 14px rgba(34,197,94,.3);
+    }
+    .btn-warning {
+      background: linear-gradient(135deg, #d97706, #f59e0b);
+      color: #000; box-shadow: 0 4px 14px rgba(245,158,11,.3);
+    }
+    .btn-danger {
+      background: linear-gradient(135deg, #dc2626, #ef4444);
+      color: #fff; box-shadow: 0 4px 14px rgba(239,68,68,.3);
+    }
+    .btn-secondary {
+      background: var(--surface); color: var(--text-dim);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--border-lt); color: var(--text); }
+    .btn-ghost {
+      background: transparent; color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .btn-sm { padding: 6px 14px; font-size: .75rem; width: auto; }
+    .btn-row { display: flex; gap: 8px; }
+
+    /* ── Rules panel ── */
+    .rules-list { display: flex; flex-direction: column; gap: 8px; }
+    .rule-item {
+      display: flex; gap: 10px; align-items: flex-start;
+      background: var(--surface); border-radius: 10px;
+      padding: 10px 12px;
+      border-left: 3px solid var(--border);
+      transition: border-color .2s;
+    }
+    .rule-item:hover { border-left-color: currentColor; }
+    .rule-icon { font-size: .9rem; flex-shrink: 0; margin-top: 1px; }
+    .rule-text { font-size: .78rem; color: #94a3b8; line-height: 1.55; }
+    .rule-text strong { color: var(--text); }
+
+    /* ── Stats row ── */
+    .stats-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
+    .stat-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+      text-align: center; position: relative; overflow: hidden;
+      transition: border-color .2s, transform .2s;
+    }
+    .stat-box:hover { transform: translateY(-2px); border-color: var(--border-lt); }
+    .stat-box::after {
+      content: ''; position: absolute; bottom: 0; left: 0; right: 0;
+      height: 2px; border-radius: 0 0 12px 12px;
+    }
+    .stat-box:nth-child(1)::after { background: var(--indigo); }
+    .stat-box:nth-child(2)::after { background: var(--green); }
+    .stat-box:nth-child(3)::after { background: var(--red); }
+    .stat-box:nth-child(4)::after { background: var(--amber); }
+    .stat-num { font-size: 2rem; font-weight: 800; letter-spacing: -1px; line-height: 1; margin-bottom: 4px; }
+    .stat-lbl { font-size: .68rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .6px; }
+
+    /* ── Queue toolbar ── */
+    .queue-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px; flex-wrap: wrap; gap: 10px;
+    }
+    .tabs {
+      display: flex; gap: 2px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 3px;
+    }
+    .tab {
+      padding: 6px 16px; border-radius: 8px;
+      font-size: .75rem; font-weight: 600; font-family: inherit;
+      cursor: pointer; border: none;
+      background: transparent; color: var(--text-muted);
+      transition: all .15s;
+    }
+    .tab.active { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+    .tab-count {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 18px; height: 18px; border-radius: 99px;
+      background: var(--border); font-size: .65rem; font-weight: 700;
+      margin-left: 4px; color: var(--text-dim);
+    }
+    .tab.active .tab-count { background: var(--indigo); color: #fff; }
+
+    /* ── Queue cards ── */
+    .queue-list { display: flex; flex-direction: column; gap: 8px; }
+
+    .req-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 16px;
+      display: grid; grid-template-columns: 42px 1fr auto;
+      gap: 14px; align-items: start;
+      transition: border-color .2s, transform .2s, box-shadow .2s;
+      animation: slideIn .3s cubic-bezier(.4,0,.2,1);
+      position: relative; overflow: hidden;
+    }
+    .req-card::before {
+      content: ''; position: absolute;
+      top: 0; left: 0; bottom: 0; width: 3px;
+    }
+    .req-card.critical::before { background: linear-gradient(180deg,#ef4444,#dc2626); }
+    .req-card.high::before     { background: linear-gradient(180deg,#f59e0b,#d97706); }
+    .req-card.medium::before   { background: linear-gradient(180deg,#6366f1,#4f46e5); }
+    .req-card.low::before      { background: var(--border); }
+    .req-card.blocked::before  { background: repeating-linear-gradient(180deg,#ef4444 0,#ef4444 6px,transparent 6px,transparent 12px); }
+
+    .req-card:hover { border-color: var(--border-lt); transform: translateX(2px); box-shadow: 0 4px 20px rgba(0,0,0,.3); }
+
+    @keyframes slideIn { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
+
+    .req-rank {
+      width: 42px; height: 42px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem; font-weight: 800; flex-shrink: 0;
+    }
+    .rank-critical { background: rgba(239,68,68,.12); color: #ef4444; border: 1px solid rgba(239,68,68,.2); }
+    .rank-high     { background: rgba(245,158,11,.12); color: #f59e0b; border: 1px solid rgba(245,158,11,.2); }
+    .rank-medium   { background: rgba(99,102,241,.12); color: #818cf8; border: 1px solid rgba(99,102,241,.2); }
+    .rank-low      { background: rgba(51,65,85,.3);    color: #475569; border: 1px solid var(--border); }
+
+    .req-body { min-width: 0; }
+    .req-top  { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
+    .req-name { font-weight: 700; font-size: .9rem; color: var(--text); }
+    .req-type { font-size: .72rem; color: var(--text-muted); background: var(--card); padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); }
+    .req-desc { font-size: .8rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 480px; margin-top: 2px; }
+    .req-meta { display: flex; gap: 5px; margin-top: 8px; flex-wrap: wrap; }
+    .req-id {
+      font-size: .68rem; color: #334155; align-self: start;
+      font-weight: 600; white-space: nowrap;
+      background: var(--card); padding: 3px 8px; border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 2px 8px; border-radius: 99px; font-size: .67rem; font-weight: 700;
+      letter-spacing: .2px; white-space: nowrap;
+    }
+    .badge-critical { background: rgba(239,68,68,.12); color: #f87171;  border: 1px solid rgba(239,68,68,.25); }
+    .badge-high     { background: rgba(245,158,11,.12); color: #fbbf24; border: 1px solid rgba(245,158,11,.25); }
+    .badge-medium   { background: rgba(99,102,241,.12); color: #a5b4fc; border: 1px solid rgba(99,102,241,.25); }
+    .badge-low      { background: rgba(51,65,85,.3);    color: #64748b; border: 1px solid var(--border); }
+    .badge-vip      { background: rgba(234,179,8,.12);  color: #fde047; border: 1px solid rgba(234,179,8,.25); }
+    .badge-blocked  { background: rgba(239,68,68,.08);  color: #fca5a5; border: 1px solid rgba(239,68,68,.2); }
+    .badge-flag     { background: rgba(99,102,241,.08); color: #c4b5fd; border: 1px solid rgba(99,102,241,.15); font-size: .63rem; }
+    .badge-tie      { background: rgba(251,191,36,.12); color: #fde68a; border: 1px solid rgba(251,191,36,.25); }
+
+    .blocked-reason {
+      margin-top: 8px; padding: 7px 11px;
+      background: rgba(239,68,68,.06);
+      border: 1px solid rgba(239,68,68,.18);
+      border-radius: 8px; font-size: .75rem; color: #fca5a5;
+      display: flex; align-items: flex-start; gap: 6px;
+    }
+
+    /* ── Empty state ── */
+    .empty {
+      text-align: center; padding: 60px 20px; color: #334155;
+    }
+    .empty .emoji { font-size: 3rem; margin-bottom: 12px; filter: grayscale(.3); }
+    .empty p { font-size: .85rem; color: var(--text-muted); }
+
+    .queue-scroll { max-height: calc(100vh - 280px); overflow-y: auto; padding-right: 2px; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 28px; right: 28px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 18px;
+      font-size: .82rem; color: var(--text);
+      box-shadow: var(--shadow-lg);
+      transform: translateY(100px) scale(.95); opacity: 0;
+      transition: all .3s cubic-bezier(.4,0,.2,1);
+      z-index: 9999; max-width: 360px;
+      display: flex; align-items: flex-start; gap: 10px;
+    }
+    #toast.show { transform: translateY(0) scale(1); opacity: 1; }
+    .toast-bar { width: 3px; border-radius: 99px; align-self: stretch; flex-shrink: 0; }
+    #toast.success .toast-bar { background: var(--green); }
+    #toast.error   .toast-bar { background: var(--red); }
+    #toast.info    .toast-bar { background: var(--indigo); }
+    #toast.warning .toast-bar { background: var(--amber); }
+
+    /* ── Tie-breaker Modal ── */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.8);
+      backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 1000; opacity: 0; pointer-events: none;
+      transition: opacity .3s ease;
+      padding: 20px;
+    }
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border-lt);
+      border-radius: 20px; padding: 32px;
+      width: min(94vw, 900px);
+      transform: translateY(20px) scale(.97);
+      transition: transform .3s cubic-bezier(.4,0,.2,1);
+      max-height: 90vh; overflow-y: auto;
+      box-shadow: var(--shadow-lg);
+    }
+    .modal-overlay.open .modal { transform: translateY(0) scale(1); }
+
+    .modal-header { margin-bottom: 24px; }
+    .modal-eyebrow {
+      font-size: .68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 1px; color: var(--amber); margin-bottom: 6px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .modal-title {
+      font-size: 1.3rem; font-weight: 800; color: #f1f5f9;
+      letter-spacing: -.3px; margin-bottom: 6px;
+    }
+    .modal-sub { font-size: .83rem; color: var(--text-muted); line-height: 1.6; }
+
+    .tie-alert {
+      background: rgba(251,191,36,.06);
+      border: 1px solid rgba(251,191,36,.2);
+      border-radius: 12px; padding: 14px 18px; margin-bottom: 24px;
+      font-size: .81rem; color: #fde68a;
+      display: flex; gap: 12px; align-items: flex-start;
+    }
+    .tie-alert-icon { font-size: 1.1rem; flex-shrink: 0; margin-top: 1px; }
+    .tie-alert strong { color: #fef3c7; }
+
+    .tie-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px,1fr)); gap: 14px; }
+
+    .tie-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 14px; padding: 18px;
+      cursor: pointer;
+      transition: border-color .2s, transform .2s, box-shadow .2s;
+      position: relative; display: flex; flex-direction: column;
+    }
+    .tie-card:hover {
+      border-color: var(--indigo);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 32px rgba(99,102,241,.2);
+    }
+    .tie-card.selected {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(34,197,94,.15);
+    }
+    .tie-card-rank {
+      position: absolute; top: 14px; right: 14px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px 9px;
+      font-size: .68rem; font-weight: 600; color: var(--text-muted);
+    }
+    .tie-card-avatar {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg,#4f46e5,#7c3aed);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem; font-weight: 700; color: #fff;
+      margin-bottom: 12px; flex-shrink: 0;
+    }
+    .tie-card-name { font-size: .95rem; font-weight: 700; margin-bottom: 3px; color: var(--text); }
+    .tie-card-type { font-size: .73rem; color: var(--text-muted); margin-bottom: 10px; }
+    .tie-card-desc {
+      font-size: .79rem; color: var(--text-muted); line-height: 1.5;
+      margin-bottom: 12px; flex: 1;
+    }
+    .tie-card-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 14px; }
+    .tie-card-choose {
+      width: 100%; padding: 9px; border-radius: 9px;
+      background: linear-gradient(135deg,#4f46e5,#6366f1);
+      color: #fff; border: none;
+      font-size: .8rem; font-weight: 600; font-family: inherit;
+      cursor: pointer; transition: opacity .15s, transform .1s;
+      box-shadow: 0 4px 12px rgba(99,102,241,.3);
+    }
+    .tie-card-choose:hover { opacity: .9; transform: translateY(-1px); }
+    .tie-card.selected .tie-card-choose {
+      background: linear-gradient(135deg,#16a34a,#22c55e);
+      box-shadow: 0 4px 12px rgba(34,197,94,.3);
+    }
+
+    .modal-footer { margin-top: 24px; display: flex; justify-content: flex-end; }
+
+    /* ── Divider ── */
+    .divider { height: 1px; background: var(--border); margin: 0 -20px 18px; }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; padding: 16px; }
+      .stats-row { grid-template-columns: repeat(2,1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header>
+  <div class="header-left">
+    <div class="header-logo">🎯</div>
+    <div>
+      <h1>Priority <span>Queue</span></h1>
+      <div class="header-sub">Customer request triage · business rules · human oversight</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="header-pill">
+      <div class="pulse"></div>
+      Live
+    </div>
+    <button class="btn btn-warning btn-sm" onclick="seedQueue()" style="width:auto">⚡ Load Demo</button>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- ── LEFT SIDEBAR ── -->
+  <aside>
+
+    <!-- Capacity -->
+    <div class="card side-section">
+      <div class="card-title">
+        <div class="card-title-icon icon-blue">📊</div>
+        Live Capacity
+      </div>
+      <div class="capacity-grid">
+        <div class="cap-item">
+          <div class="cap-label">Staff Free</div>
+          <div class="cap-value" id="cap-staff-free">—</div>
+          <div class="bar-wrap"><div class="bar-fill bar-green" id="bar-staff" style="width:0%"></div></div>
+        </div>
+        <div class="cap-item">
+          <div class="cap-label">Slots Today</div>
+          <div class="cap-value" id="cap-slots">—</div>
+          <div class="bar-wrap"><div class="bar-fill bar-blue" id="bar-slots" style="width:0%"></div></div>
+        </div>
+        <div class="cap-item">
+          <div class="cap-label">Staff Busy</div>
+          <div class="cap-value" id="cap-staff-busy">—</div>
+        </div>
+        <div class="cap-item">
+          <div class="cap-label">Refund Cap</div>
+          <div class="cap-value" style="font-size:1.05rem;color:var(--text-dim)" id="cap-refund">—</div>
+        </div>
+      </div>
+      <div class="cap-divider"></div>
+      <div class="ctrl-label">Adjust capacity</div>
+      <div class="ctrl-row">
+        <span style="font-size:.72rem;color:var(--text-muted);flex-shrink:0">Busy</span>
+        <input type="number" id="ctrl-busy" min="0" max="2" placeholder="0" />
+        <span style="font-size:.72rem;color:var(--text-muted);flex-shrink:0">Slots</span>
+        <input type="number" id="ctrl-slots" min="0" placeholder="3" />
+        <button class="btn btn-secondary btn-sm" onclick="updateCapacity()">Set</button>
+      </div>
+    </div>
+
+    <!-- New Request Form -->
+    <div class="card side-section">
+      <div class="card-title">
+        <div class="card-title-icon icon-green">➕</div>
+        New Request
+      </div>
+      <div class="form-group">
+        <label>Customer Name</label>
+        <input type="text" id="f-name" placeholder="e.g. Jane Smith" />
+      </div>
+      <div class="form-group">
+        <label>Request Type</label>
+        <select id="f-type">
+          <option value="">— Select type —</option>
+          <option value="angry_customer_threat">😠 Angry Customer Threat</option>
+          <option value="vip_cancellation">👑 VIP Cancellation</option>
+          <option value="double_charge_complaint">💳 Double Charge Complaint</option>
+          <option value="new_customer_booking">🆕 New Customer Booking</option>
+          <option value="pricing_question">❓ Pricing Question</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="f-desc" placeholder="Describe the customer's issue…"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="checkbox-row">
+          <input type="checkbox" id="f-vip" />
+          <span>👑 Mark as VIP Customer</span>
+        </label>
+      </div>
+      <div class="form-group" id="refund-group" style="display:none">
+        <label>Refund Amount ($)</label>
+        <input type="number" id="f-refund" min="0" step="0.01" placeholder="0.00" />
+      </div>
+      <button class="btn btn-primary" onclick="submitRequest()">Submit Request</button>
+    </div>
+
+    <!-- Business Rules -->
+    <div class="card side-section">
+      <div class="card-title">
+        <div class="card-title-icon icon-amber">📋</div>
+        Business Rules
+      </div>
+      <div class="rules-list">
+        <div class="rule-item" style="border-left-color:#ef4444">
+          <div class="rule-icon">😠</div>
+          <div class="rule-text"><strong>Angry customers</strong> → always CRITICAL, handled first</div>
+        </div>
+        <div class="rule-item" style="border-left-color:#eab308">
+          <div class="rule-icon">👑</div>
+          <div class="rule-text"><strong>VIP customers</strong> get a +1 priority boost</div>
+        </div>
+        <div class="rule-item" style="border-left-color:#22c55e">
+          <div class="rule-icon">🆕</div>
+          <div class="rule-text"><strong>New bookings</strong> → HIGH if slots remain, else MEDIUM</div>
+        </div>
+        <div class="rule-item" style="border-left-color:#f59e0b">
+          <div class="rule-icon">💳</div>
+          <div class="rule-text"><strong>Refunds &gt; $100</strong> require manager approval</div>
+        </div>
+        <div class="rule-item" style="border-left-color:#6366f1">
+          <div class="rule-icon">👥</div>
+          <div class="rule-text"><strong>2 staff</strong> available · <strong>3 slots</strong> today</div>
+        </div>
+        <div class="rule-item" style="border-left-color:#fbbf24">
+          <div class="rule-icon">⚖️</div>
+          <div class="rule-text"><strong>Tied priority?</strong> Human agent decides who goes first</div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── MAIN QUEUE PANEL ── -->
+  <main>
+    <div class="card" style="min-height:calc(100vh - 112px)">
+
+      <!-- Stats -->
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-num" id="stat-total" style="color:var(--indigo-lt)">0</div>
+          <div class="stat-lbl">Total</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-actionable" style="color:var(--green)">0</div>
+          <div class="stat-lbl">Actionable</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-blocked" style="color:var(--red)">0</div>
+          <div class="stat-lbl">Blocked</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-critical" style="color:var(--amber)">0</div>
+          <div class="stat-lbl">Critical</div>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="queue-header">
+        <div class="tabs">
+          <button class="tab active" onclick="switchTab('all',this)">All <span class="tab-count" id="tc-all">0</span></button>
+          <button class="tab" onclick="switchTab('actionable',this)">Actionable <span class="tab-count" id="tc-act">0</span></button>
+          <button class="tab" onclick="switchTab('blocked',this)">Blocked <span class="tab-count" id="tc-blk">0</span></button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-success btn-sm" onclick="processNext()">▶ Process Next</button>
+          <button class="btn btn-ghost btn-sm" onclick="loadQueue()">↺ Refresh</button>
+        </div>
+      </div>
+
+      <!-- Queue list -->
+      <div class="queue-scroll">
+        <div class="queue-list" id="queue-list">
+          <div class="empty">
+            <div class="emoji">📭</div>
+            <p>Queue is empty.<br>Submit a request or click Load Demo to get started.</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- ── TIE-BREAKER MODAL ── -->
+<div class="modal-overlay" id="tie-modal" role="dialog" aria-modal="true" aria-labelledby="tie-modal-title">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-eyebrow">⚖️ Human Decision Required</div>
+      <div class="modal-title" id="tie-modal-title">Who should we handle first?</div>
+      <div class="modal-sub" id="tie-modal-sub">These requests share the same priority score. The system can't automatically decide — pick the one to handle first.</div>
+    </div>
+
+    <div class="tie-alert">
+      <div class="tie-alert-icon">💡</div>
+      <div>Consider <strong>wait time</strong>, <strong>tone of the issue</strong>, and <strong>potential business impact</strong> when making your call.</div>
+    </div>
+
+    <div class="tie-cards" id="tie-cards"></div>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" onclick="closeTieModal()">Decide later</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toast ── -->
+<div id="toast"><div class="toast-bar"></div><span id="toast-msg"></span></div>
+
+<script>
+  let currentTab = 'all';
+  let lastQueue  = { actionable_queue: [], blocked_queue: [] };
+
+  // ── Toast ─────────────────────────────────────────────────────────────────
+  function toast(msg, type = 'info') {
+    const el  = document.getElementById('toast');
+    const bar = el.querySelector('.toast-bar');
+    document.getElementById('toast-msg').textContent = msg;
+    el.className = `show ${type}`;
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.className = ''; }, 3500);
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  const urgencyClass = u => ({CRITICAL:'critical',HIGH:'high',MEDIUM:'medium',LOW:'low'}[u]||'low');
+  const rankClass    = u => ({CRITICAL:'rank-critical',HIGH:'rank-high',MEDIUM:'rank-medium',LOW:'rank-low'}[u]||'rank-low');
+  const TYPE_LABELS  = {
+    angry_customer_threat:   '😠 Angry Threat',
+    vip_cancellation:        '👑 VIP Cancel',
+    double_charge_complaint: '💳 Double Charge',
+    new_customer_booking:    '🆕 New Booking',
+    pricing_question:        '❓ Pricing Q',
+  };
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function initials(name) {
+    return name.split(' ').map(w=>w[0]||'').join('').slice(0,2).toUpperCase() || '??';
+  }
+
+  function badgesFor(r) {
+    const uc = urgencyClass(r.urgency_label);
+    return [
+      `<span class="badge badge-${uc}">${r.urgency_label}</span>`,
+      r.is_vip        ? `<span class="badge badge-vip">👑 VIP</span>` : '',
+      r.blocked       ? `<span class="badge badge-blocked">🔒 Blocked</span>` : '',
+      r.refund_amount > 0 ? `<span class="badge badge-flag">💲${r.refund_amount.toFixed(2)}</span>` : '',
+    ].join('');
+  }
+
+  // ── Queue card ────────────────────────────────────────────────────────────
+  function renderCard(r, rank) {
+    const uc       = urgencyClass(r.urgency_label);
+    const rc       = rankClass(r.urgency_label);
+    const blocked  = r.blocked ? 'blocked' : '';
+    const flags    = (r.flags||[]).map(f=>`<span class="badge badge-flag">⚑ ${escHtml(f)}</span>`).join('');
+    const tieBadge = r._is_tie ? `<span class="badge badge-tie">⚖️ TIE</span>` : '';
+    const blockedBox = r.blocked
+      ? `<div class="blocked-reason"><span>🔒</span> ${escHtml(r.blocked_reason)}</div>` : '';
+    return `
+      <div class="req-card ${uc} ${blocked}">
+        <div class="req-rank ${rc}">${rank}</div>
+        <div class="req-body">
+          <div class="req-top">
+            <span class="req-name">${escHtml(r.customer_name)}</span>
+            <span class="req-type">${TYPE_LABELS[r.request_type]||r.request_type}</span>
+          </div>
+          <div class="req-desc">${escHtml(r.description)||'<em style="opacity:.5">No description</em>'}</div>
+          <div class="req-meta">${badgesFor(r)}${tieBadge}${flags}</div>
+          ${blockedBox}
+        </div>
+        <div class="req-id">#${r.id}</div>
+      </div>`;
+  }
+
+  // ── Render queue ──────────────────────────────────────────────────────────
+  function renderQueue() {
+    const {actionable_queue:aq, blocked_queue:bq} = lastQueue;
+    let items = currentTab==='actionable' ? aq : currentTab==='blocked' ? bq : [...aq,...bq];
+    const el = document.getElementById('queue-list');
+
+    if (!items.length) {
+      const msgs = {
+        blocked:    'No blocked requests.',
+        actionable: 'No actionable requests right now.',
+        all:        'Queue is empty. Submit a request or click Load Demo.',
+      };
+      el.innerHTML = `<div class="empty"><div class="emoji">${currentTab==='blocked'?'✅':'📭'}</div><p>${msgs[currentTab]||msgs.all}</p></div>`;
+      return;
+    }
+
+    // Mark ties
+    if (aq.length >= 2) {
+      const topScore = aq[0].priority_score;
+      const tieIds   = aq.filter(r=>r.priority_score===topScore).map(r=>r.id);
+      if (tieIds.length > 1) items = items.map(r=>({...r, _is_tie: tieIds.includes(r.id)}));
+    }
+    el.innerHTML = items.map((r,i)=>renderCard(r,i+1)).join('');
+  }
+
+  // ── Capacity ──────────────────────────────────────────────────────────────
+  function renderCapacity(c) {
+    const free   = c.staff_free;
+    const freeEl = document.getElementById('cap-staff-free');
+    freeEl.textContent = `${free} / ${c.total_staff}`;
+    freeEl.className   = 'cap-value '+(free===0?'bad':free<c.total_staff?'warn':'ok');
+
+    const slotEl = document.getElementById('cap-slots');
+    slotEl.textContent = c.slots_remaining;
+    slotEl.className   = 'cap-value '+(c.slots_remaining===0?'bad':c.slots_remaining<=1?'warn':'ok');
+
+    const busyEl = document.getElementById('cap-staff-busy');
+    busyEl.textContent = c.staff_busy;
+    busyEl.className   = 'cap-value '+(c.staff_busy>0?'warn':'ok');
+
+    document.getElementById('cap-refund').textContent = `$${c.refund_approval_threshold}`;
+
+    const staffPct = c.total_staff>0 ? (free/c.total_staff*100) : 0;
+    const barStaff = document.getElementById('bar-staff');
+    barStaff.style.width  = staffPct+'%';
+    barStaff.className    = 'bar-fill '+(staffPct<50?'bar-red':'bar-green');
+    document.getElementById('bar-slots').style.width = Math.min(100,(c.slots_remaining/5)*100)+'%';
+  }
+
+  // ── Stats ─────────────────────────────────────────────────────────────────
+  function renderStats(data) {
+    const aq = data.actionable_queue||[], bq = data.blocked_queue||[];
+    document.getElementById('stat-total').textContent      = data.total||0;
+    document.getElementById('stat-actionable').textContent = data.actionable_count||0;
+    document.getElementById('stat-blocked').textContent    = data.blocked_count||0;
+    document.getElementById('stat-critical').textContent   = aq.filter(r=>r.urgency_label==='CRITICAL').length;
+    document.getElementById('tc-all').textContent = data.total||0;
+    document.getElementById('tc-act').textContent = data.actionable_count||0;
+    document.getElementById('tc-blk').textContent = data.blocked_count||0;
+  }
+
+  // ── Load queue ────────────────────────────────────────────────────────────
+  async function loadQueue() {
+    try {
+      const res  = await fetch('/requests');
+      const data = await res.json();
+      lastQueue  = data;
+      renderCapacity(data.capacity);
+      renderStats(data);
+      renderQueue();
+    } catch(e) { toast('Failed to load: '+e.message,'error'); }
+  }
+
+  function switchTab(tab, el) {
+    currentTab = tab;
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    el.classList.add('active');
+    renderQueue();
+  }
+
+  // ── Submit request ────────────────────────────────────────────────────────
+  async function submitRequest() {
+    const name   = document.getElementById('f-name').value.trim();
+    const type   = document.getElementById('f-type').value;
+    const desc   = document.getElementById('f-desc').value.trim();
+    const is_vip = document.getElementById('f-vip').checked;
+    const refund = parseFloat(document.getElementById('f-refund').value)||0;
+    if (!name) { toast('Please enter a customer name.','warning'); return; }
+    if (!type) { toast('Please select a request type.','warning'); return; }
+    try {
+      const res  = await fetch('/requests',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({request_type:type,customer_name:name,description:desc,is_vip,refund_amount:refund})});
+      const data = await res.json();
+      if (!res.ok) { toast(data.error||'Error submitting.','error'); return; }
+      toast(`✅ ${name}'s request queued as ${data.request.urgency_label}`,'success');
+      document.getElementById('f-name').value='';
+      document.getElementById('f-type').value='';
+      document.getElementById('f-desc').value='';
+      document.getElementById('f-vip').checked=false;
+      document.getElementById('f-refund').value='';
+      document.getElementById('refund-group').style.display='none';
+      await loadQueue();
+    } catch(e) { toast('Network error: '+e.message,'error'); }
+  }
+
+  // ── Process Next ──────────────────────────────────────────────────────────
+  async function processNext() {
+    try {
+      const res  = await fetch('/requests/process',{method:'POST'});
+      const data = await res.json();
+      if (data.tie) { openTieModal(data.tied, data.message); return; }
+      if (data.request) toast(`▶ Processing: ${data.request.customer_name} (${data.request.urgency_label})`,'info');
+      else toast(data.message,'warning');
+      await loadQueue();
+    } catch(e) { toast('Error: '+e.message,'error'); }
+  }
+
+  // ── Tie modal ─────────────────────────────────────────────────────────────
+  function openTieModal(tied, message) {
+    document.getElementById('tie-modal-sub').textContent = message||'Pick the request to handle first.';
+    const AVATAR_COLORS = ['#4f46e5','#7c3aed','#0891b2','#059669','#d97706','#dc2626'];
+    document.getElementById('tie-cards').innerHTML = tied.map((r,i) => {
+      const uc     = urgencyClass(r.urgency_label);
+      const flags  = (r.flags||[]).slice(0,2).map(f=>`<span class="badge badge-flag">⚑ ${escHtml(f)}</span>`).join('');
+      const refund = r.refund_amount>0 ? `<span class="badge badge-flag">💲${r.refund_amount.toFixed(2)}</span>` : '';
+      const vip    = r.is_vip ? `<span class="badge badge-vip">👑 VIP</span>` : '';
+      const color  = AVATAR_COLORS[i % AVATAR_COLORS.length];
+      return `
+        <div class="tie-card ${uc}" id="tie-card-${r.id}" onclick="selectTieCard(${r.id})">
+          <div class="tie-card-rank">#${i+1} in queue</div>
+          <div class="tie-card-avatar" style="background:linear-gradient(135deg,${color},${color}bb)">${initials(r.customer_name)}</div>
+          <div class="tie-card-name">${escHtml(r.customer_name)}</div>
+          <div class="tie-card-type">${TYPE_LABELS[r.request_type]||r.request_type}</div>
+          <div class="tie-card-desc">${escHtml(r.description)||'No description provided.'}</div>
+          <div class="tie-card-meta">
+            <span class="badge badge-${uc}">${r.urgency_label}</span>${vip}${refund}${flags}
+          </div>
+          <button class="tie-card-choose" onclick="event.stopPropagation();chooseTie(${r.id},'${escHtml(r.customer_name)}')">
+            ✔ Handle This First
+          </button>
+        </div>`;
+    }).join('');
+    document.getElementById('tie-modal').classList.add('open');
+  }
+
+  function selectTieCard(id) {
+    document.querySelectorAll('.tie-card').forEach(c=>c.classList.remove('selected'));
+    document.getElementById('tie-card-'+id)?.classList.add('selected');
+  }
+
+  function closeTieModal() {
+    document.getElementById('tie-modal').classList.remove('open');
+  }
+
+  async function chooseTie(requestId, name) {
+    closeTieModal();
+    try {
+      const res  = await fetch(`/requests/process/${requestId}`,{method:'POST'});
+      const data = await res.json();
+      if (data.request) toast(`👤 Human chose: processing ${name} first`,'success');
+      else toast(data.error||data.message,'warning');
+      await loadQueue();
+    } catch(e) { toast('Error: '+e.message,'error'); }
+  }
+
+  // Close modal on backdrop click
+  document.getElementById('tie-modal').addEventListener('click', function(e) {
+    if (e.target===this) closeTieModal();
+  });
+
+  // Refund field toggle
+  document.getElementById('f-type').addEventListener('change', function() {
+    document.getElementById('refund-group').style.display =
+      this.value==='double_charge_complaint' ? 'block' : 'none';
+  });
+
+  // Seed
+  async function seedQueue() {
+    try {
+      const res  = await fetch('/seed',{method:'POST'});
+      const data = await res.json();
+      toast(`⚡ ${data.message}`,'success');
+      await loadQueue();
+    } catch(e) { toast('Error: '+e.message,'error'); }
+  }
+
+  // Update capacity
+  async function updateCapacity() {
+    const busy  = document.getElementById('ctrl-busy').value;
+    const slots = document.getElementById('ctrl-slots').value;
+    const body  = {};
+    if (busy!=='')  body.staff_busy      = parseInt(busy);
+    if (slots!=='') body.slots_remaining = parseInt(slots);
+    if (!Object.keys(body).length) { toast('Enter a value to update.','warning'); return; }
+    try {
+      const res  = await fetch('/capacity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const data = await res.json();
+      toast('✅ '+(data.changes||[]).join(', '),'success');
+      await loadQueue();
+    } catch(e) { toast('Error: '+e.message,'error'); }
+  }
+
+  // Init
+  loadQueue();
+  setInterval(loadQueue, 5000);
+</script>
+</body>
+</html>
